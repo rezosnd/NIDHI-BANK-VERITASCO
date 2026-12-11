@@ -83,11 +83,11 @@ export default function OnlineRequest() {
     setTimeout(() => setSuccessMsg(''), 5000);
   };
 
-  const handleAction = async () => {
+  const handleAction = async (status) => {
     if (!selectedRequest) return;
     if (!approvalData.approved_date) return showError('Please enter an approved date.');
 
-    if (!window.confirm(`Are you sure you want to ${approvalData.status} this request?`)) return;
+    if (!window.confirm(`Are you sure you want to ${status === 'Approved' ? 'approve' : 'reject'} this request?`)) return;
 
     try {
       const token = localStorage.getItem('authToken');
@@ -97,7 +97,7 @@ export default function OnlineRequest() {
           'Authorization': `Bearer ${token}`,
           'Content-Type': 'application/json'
         },
-        body: JSON.stringify(approvalData)
+        body: JSON.stringify({ ...approvalData, status })
       });
       
       const data = await res.json();
@@ -331,8 +331,8 @@ export default function OnlineRequest() {
                       </tr>
                       <tr>
                         <td colSpan="2" style={{ textAlign: 'center', padding: '20px 0' }}>
-                          <button onClick={() => { setApprovalData(p => ({...p, status: 'Approved'})); handleAction(); }} style={{ ...buttonStyle('#16a34a'), marginRight: '10px' }}>Approve</button>
-                          <button onClick={() => { setApprovalData(p => ({...p, status: 'Rejected'})); handleAction(); }} style={buttonStyle('#ef4444')}>Reject</button>
+                          <button onClick={() => handleAction('Approved')} style={{ ...buttonStyle('#16a34a'), marginRight: '10px' }}>Approve</button>
+                          <button onClick={() => handleAction('Rejected')} style={buttonStyle('#ef4444')}>Reject</button>
                         </td>
                       </tr>
                     </tbody>

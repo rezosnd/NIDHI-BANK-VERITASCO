@@ -19,6 +19,7 @@ export default function ServiceCenterUserRights() {
     const [isSCLoading, setIsSCLoading] = useState(false);
     const [isUsersLoading, setIsUsersLoading] = useState(false);
     const [isRightsLoading, setIsRightsLoading] = useState(false);
+    const [loadedRightsUser, setLoadedRightsUser] = useState('');
     const [isSaving, setIsSaving] = useState(false);
     const [message, setMessage] = useState(null);
 
@@ -82,16 +83,34 @@ export default function ServiceCenterUserRights() {
     // Load rights when user changes
     useEffect(() => {
         setSelectedMenus(new Set());
-        if (!selectedUser) return;
+        setLoadedRightsUser('');
+        if (!selectedUser) {
+            setIsRightsLoading(false);
+            return;
+        }
+        const controller = new AbortController();
         setIsRightsLoading(true);
         const token = getAuthToken();
         fetch(`/api/sc-user-rights/${selectedUser}`, {
-            headers: { Authorization: `Bearer ${token || ''}` }
+            headers: { Authorization: `Bearer ${token || ''}` },
+            signal: controller.signal
         })
-            .then(r => r.ok ? r.json() : [])
-            .then(data => setSelectedMenus(new Set(Array.isArray(data) ? data : [])))
-            .catch(() => setMessage({ type: 'error', text: 'Failed to load user rights.' }))
-            .finally(() => setIsRightsLoading(false));
+            .then(r => {
+                if (!r.ok) throw new Error('Failed to load user rights.');
+                return r.json();
+            })
+            .then(data => {
+                if (controller.signal.aborted || !Array.isArray(data)) return;
+                setSelectedMenus(new Set(data));
+                setLoadedRightsUser(selectedUser);
+            })
+            .catch(() => {
+                if (!controller.signal.aborted) setMessage({ type: 'error', text: 'Failed to load user rights.' });
+            })
+            .finally(() => {
+                if (!controller.signal.aborted) setIsRightsLoading(false);
+            });
+        return () => controller.abort();
     }, [selectedUser]);
 
     const handleSelectAll = (e) => {
@@ -112,6 +131,7 @@ export default function ServiceCenterUserRights() {
     };
 
     const handleAssign = async () => {
+        if (isSaving || isRightsLoading || (selectedUser && selectedUser !== loadedRightsUser)) return;
         if (!selectedUser) {
             setMessage({ type: 'error', text: 'Please select a Service Center User first.' });
             return;
@@ -247,7 +267,7 @@ export default function ServiceCenterUserRights() {
                             <button
                                 type="button"
                                 onClick={handleAssign}
-                                disabled={isSaving || !selectedUser}
+                                disabled={isSaving || isRightsLoading || !selectedUser || selectedUser !== loadedRightsUser}
                                 className="primary-button"
                                 style={{ background: 'linear-gradient(135deg, #0891b2, #0e7490)' }}
                             >
@@ -427,7 +447,7 @@ export default function ServiceCenterUserRights() {
                             <button
                                 className="primary-button"
                                 onClick={handleAssign}
-                                disabled={isSaving || !selectedUser}
+                                disabled={isSaving || isRightsLoading || !selectedUser || selectedUser !== loadedRightsUser}
                                 style={{ background: 'linear-gradient(135deg, #0891b2, #0e7490)' }}
                             >
                                 {isSaving ? 'Saving...' : 'Save & Assign Rights'}

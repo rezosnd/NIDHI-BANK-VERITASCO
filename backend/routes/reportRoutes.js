@@ -1,6 +1,26 @@
 const express = require('express');
 const router = express.Router();
 const pool = require('../config/db');
+const { getStaffMenus, isServiceCenterUser } = require('../middleware/staffMenuRights');
+
+function authorizeReport(menu, { serviceCenter = false } = {}) {
+  return async (req, res, next) => {
+    if (req.user.role === 'Admin') return next();
+    const centerUser = isServiceCenterUser(req.user);
+    const scopeAvailable = centerUser ? serviceCenter && req.user.service_center_id != null : req.user.branch_id != null;
+    if (!scopeAvailable) return res.status(403).json({ error: 'This report is unavailable for your assigned office.' });
+
+    try {
+      const menus = await getStaffMenus(req.user);
+      if (menus && !menus.some(name => name.trim().toLowerCase() === menu.toLowerCase())) {
+        return res.status(403).json({ error: 'This report is outside your assigned menu rights.' });
+      }
+      next();
+    } catch (error) {
+      next(error);
+    }
+  };
+}
 
 // Role-Based Access: Admin only middleware
 function authorizeAdmin(req, res, next) {
@@ -11,7 +31,7 @@ function authorizeAdmin(req, res, next) {
 }
 
 // ===================== Customer Complaints Report =====================
-router.post('/customer-complaints/search', async (req, res) => {
+router.post('/customer-complaints/search', authorizeReport('Complaint / Help Request'), async (req, res) => {
   try {
     const { branch_id, search_field, search_val, service_type, status, from_date, to_date } = req.body;
     
@@ -24,9 +44,9 @@ router.post('/customer-complaints/search', async (req, res) => {
     const params = [];
     let paramIndex = 1;
 
-    if (req.user.role === 'Branch User') {
+    if (req.user.role !== 'Admin') {
       query += ` AND c.branch_id = $${paramIndex++}`;
-      params.push(req.user.branchId);
+      params.push(req.user.branch_id);
     } else if (branch_id && branch_id !== '0') {
       query += ` AND c.branch_id = $${paramIndex++}`;
       params.push(branch_id);
@@ -92,7 +112,7 @@ router.put('/customer-complaints/:id/status', authorizeAdmin, async (req, res) =
 });
 
 // ===================== Customer Feedback Report =====================
-router.post('/customer-feedback/search', async (req, res) => {
+router.post('/customer-feedback/search', authorizeReport('Feedback / Appreciation Report'), async (req, res) => {
   try {
     const { branch_id, search_field, search_val, service_type, from_date, to_date } = req.body;
     
@@ -105,9 +125,9 @@ router.post('/customer-feedback/search', async (req, res) => {
     const params = [];
     let paramIndex = 1;
 
-    if (req.user.role === 'Branch User') {
+    if (req.user.role !== 'Admin') {
       query += ` AND f.branch_id = $${paramIndex++}`;
-      params.push(req.user.branchId);
+      params.push(req.user.branch_id);
     } else if (branch_id && branch_id !== '0') {
       query += ` AND f.branch_id = $${paramIndex++}`;
       params.push(branch_id);
@@ -146,7 +166,7 @@ router.post('/customer-feedback/search', async (req, res) => {
 });
 
 // ===================== Member Requests Enquiry =====================
-router.post('/member-requests/search', async (req, res) => {
+router.post('/member-requests/search', authorizeReport('View Member Request', { serviceCenter: true }), async (req, res) => {
   try {
     const { branch_id, service_center_id, search_field, search_val, from_date, to_date, status } = req.body;
     let query = `
@@ -159,9 +179,12 @@ router.post('/member-requests/search', async (req, res) => {
     const params = [];
     let paramIndex = 1;
 
-    if (req.user.role === 'Branch User') {
+    if (req.user.role !== 'Admin' && isServiceCenterUser(req.user)) {
+      query += ` AND m.service_center_id = $${paramIndex++}`;
+      params.push(req.user.service_center_id);
+    } else if (req.user.role !== 'Admin') {
       query += ` AND m.branch_id = $${paramIndex++}`;
-      params.push(req.user.branchId);
+      params.push(req.user.branch_id);
     } else if (branch_id && branch_id !== '0') {
       query += ` AND m.branch_id = $${paramIndex++}`;
       params.push(branch_id);
@@ -201,7 +224,7 @@ router.post('/member-requests/search', async (req, res) => {
 });
 
 // ===================== Share Applications =====================
-router.post('/share-applications/search', async (req, res) => {
+router.post('/share-applications/search', authorizeReport('View Share Application/Request'), async (req, res) => {
   try {
     const { branch_id, search_field, search_val, from_date, to_date, status } = req.body;
     let query = `
@@ -213,9 +236,9 @@ router.post('/share-applications/search', async (req, res) => {
     const params = [];
     let paramIndex = 1;
 
-    if (req.user.role === 'Branch User') {
+    if (req.user.role !== 'Admin') {
       query += ` AND s.branch_id = $${paramIndex++}`;
-      params.push(req.user.branchId);
+      params.push(req.user.branch_id);
     } else if (branch_id && branch_id !== '0') {
       query += ` AND s.branch_id = $${paramIndex++}`;
       params.push(branch_id);

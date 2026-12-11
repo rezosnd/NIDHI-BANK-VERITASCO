@@ -13,7 +13,7 @@ function authorizeAdmin(req, res, next) {
 // Customers
 // ==========================================
 
-router.post('/customers', async (req, res) => {
+router.post('/customers', authorizeAdmin, async (req, res) => {
   const { firstName, lastName, dob, gender, aadharNumber, panNumber, phoneNumber, email, address, accountType, details } = req.body;
   const cifNumber = 'VER-' + Math.floor(100000 + Math.random() * 900000); 
 

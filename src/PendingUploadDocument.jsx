@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { staffApi } from './staffApi';
 
 const inputStyle = {
   width: '100%', padding: '6px 12px', fontSize: '13px', height: '32px', 
@@ -7,40 +8,38 @@ const inputStyle = {
   WebkitBackdropFilter: 'blur(32px)', outline: 'none', transition: 'border-color 0.15s ease'
 };
 
-function PendingUploadDocument() {
+function PendingUploadDocument({ onNavigate }) {
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   
   const [searchField, setSearchField] = useState('0');
   const [searchValue, setSearchValue] = useState('');
   const [dateRange, setDateRange] = useState('All');
-  const [statusFilter, setStatusFilter] = useState('6'); // 6=ALL, 0=Pending, 1=Approved
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
+  const [statusFilter, setStatusFilter] = useState('6');
   
   useEffect(() => {
-    fetchData();
+    const controller = new AbortController();
+    const { signal } = controller;
+    staffApi('kyc/pending-documents', { signal }).then(rows => {
+      if (!signal.aborted) setData(rows);
+    }).catch(loadError => {
+      if (!signal.aborted) setError(loadError.message);
+    }).finally(() => {
+      if (!signal.aborted) setLoading(false);
+    });
+    return () => controller.abort();
   }, []);
-
-  const fetchData = async () => {
-    setLoading(true);
-    try {
-      const token = localStorage.getItem('authToken');
-      const response = await fetch('/api/kyc/pending-documents', {
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
-      const result = await response.json();
-      setData(result);
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const handleSearch = (e) => {
     e.preventDefault();
     // Front-end filtering since the backend returned all Data
   };
 
+  const date = new Date();
+  const today = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
   const filteredData = data.filter(item => {
     let matchesSearch = true;
     if (searchValue.trim() !== '') {
@@ -53,13 +52,18 @@ function PendingUploadDocument() {
     
     let matchesStatus = true;
     if (statusFilter === '0') matchesStatus = item.status === 'Pending';
-    else if (statusFilter === '1') matchesStatus = item.status === 'APPROVED';
+    else if (statusFilter === '1') matchesStatus = item.status === 'Reviewed';
+    let matchesDate = true;
+    if (dateRange === 'Today') matchesDate = item.registeredDate === today;
+    if (dateRange === 'This Month') matchesDate = item.registeredDate.slice(0, 7) === today.slice(0, 7);
+    if (dateRange === 'Custom') matchesDate = (!fromDate || item.registeredDate >= fromDate) && (!toDate || item.registeredDate <= toDate);
     
-    return matchesSearch && matchesStatus;
+    return matchesSearch && matchesStatus && matchesDate;
   });
 
   return (
     <div style={{ padding: '0 0 4rem 0', maxWidth: '100%' }}>
+      {error && <p role="alert">{error}</p>}
       {loading && (
         <div className="loader-overlay">
           <div className="dotted-loader">
@@ -73,10 +77,10 @@ function PendingUploadDocument() {
       <div style={{ marginBottom: '1.5rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <div>
           <h2 style={{ margin: 0, color: '#0f172a', fontSize: '1.25rem', fontWeight: '800', letterSpacing: '-0.02em' }}>
-            Member Pending Upload Document For Approval Request
+            Member KYC Review Status
           </h2>
           <div style={{ fontSize: '0.75rem', color: '#64748b', fontWeight: '600', marginTop: '2px' }}>
-            View and manage member KYC uploads
+            View pending and recorded document reviews
           </div>
         </div>
       </div>
@@ -120,6 +124,11 @@ function PendingUploadDocument() {
             </select>
           </div>
 
+          {dateRange === 'Custom' && <>
+            <label style={{ flex: '1 1 150px' }}>From<input type="date" style={inputStyle} max={toDate || undefined} value={fromDate} onChange={e => setFromDate(e.target.value)} /></label>
+            <label style={{ flex: '1 1 150px' }}>To<input type="date" style={inputStyle} min={fromDate || undefined} value={toDate} onChange={e => setToDate(e.target.value)} /></label>
+          </>}
+
           <div style={{ flex: '1 1 150px' }}>
             <div style={{ fontSize: '11px', fontWeight: '700', color: '#475569', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '6px' }}>
               Status:
@@ -127,7 +136,7 @@ function PendingUploadDocument() {
             <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} style={inputStyle}>
               <option value="6">ALL</option>
               <option value="0">Pending</option>
-              <option value="1">Approved</option>
+              <option value="1">Review recorded</option>
             </select>
           </div>
 
@@ -144,7 +153,7 @@ function PendingUploadDocument() {
 
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
           <div style={{ fontSize: '13px', fontWeight: '700', color: '#2563eb' }}>
-            No of Total Upload Document For Approval : {filteredData.length}
+            Members found {filteredData.length}
           </div>
           <button style={{ 
               height: '28px', padding: '0 16px', backgroundColor: '#10b981', color: 'white', 
@@ -165,8 +174,8 @@ function PendingUploadDocument() {
                 <th style={{ padding: '12px', textAlign: 'left', fontWeight: '700', color: '#475569' }}>Name</th>
                 <th style={{ padding: '12px', textAlign: 'left', fontWeight: '700', color: '#475569' }}>Reg.Date</th>
                 <th style={{ padding: '12px', textAlign: 'left', fontWeight: '700', color: '#475569' }}>Contact No</th>
-                <th style={{ padding: '12px', textAlign: 'center', fontWeight: '700', color: '#475569' }}>Total KYC</th>
-                <th style={{ padding: '12px', textAlign: 'center', fontWeight: '700', color: '#475569' }}>Uploaded KYC</th>
+                <th style={{ padding: '12px', textAlign: 'center', fontWeight: '700', color: '#475569' }}>Review count</th>
+                <th style={{ padding: '12px', textAlign: 'center', fontWeight: '700', color: '#475569' }}>Documents reviewed</th>
                 <th style={{ padding: '12px', textAlign: 'center', fontWeight: '700', color: '#475569' }}>Status</th>
                 <th style={{ padding: '12px', textAlign: 'center', fontWeight: '700', color: '#475569' }}>Action</th>
               </tr>
@@ -187,14 +196,14 @@ function PendingUploadDocument() {
                   <td style={{ padding: '12px', textAlign: 'center' }}>
                     <span style={{ 
                       padding: '4px 8px', borderRadius: '12px', fontSize: '10px', fontWeight: '700', 
-                      backgroundColor: item.status === 'APPROVED' ? '#dcfce7' : '#fee2e2',
-                      color: item.status === 'APPROVED' ? '#166534' : '#991b1b'
+                      backgroundColor: item.status === 'Reviewed' ? '#dcfce7' : '#fee2e2',
+                      color: item.status === 'Reviewed' ? '#166534' : '#991b1b'
                     }}>
                       {item.status}
                     </span>
                   </td>
                   <td style={{ padding: '12px', textAlign: 'center' }}>
-                    <button style={{ 
+                    <button type="button" disabled={!item.memberId} onClick={() => onNavigate('Verify Member Kyc', { memberSearch: item.memberId })} style={{
                       background: 'none', border: 'none', color: '#2563eb', fontWeight: '700', 
                       cursor: 'pointer', fontSize: '12px', textDecoration: 'underline' 
                     }}>

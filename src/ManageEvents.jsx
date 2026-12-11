@@ -22,7 +22,7 @@ const STATUS_COLORS = {
 
 const EMPTY = { title:'', description:'', event_date:'', event_time:'', venue:'', organizer:'', event_type:'General', status:'Upcoming' };
 
-function ManageEvents() {
+function ManageEvents({ trainingOnly = false, canManageTraining = false }) {
   const [events,      setEvents]      = useState([]);
   const [loading,     setLoading]     = useState(false);
   const [showModal,   setShowModal]   = useState(false);
@@ -48,7 +48,7 @@ function ManageEvents() {
     finally { setLoading(false); }
   };
 
-  const openAdd  = () => { setForm(EMPTY); setEditingId(null); setShowModal(true); };
+  const openAdd  = () => { setForm(trainingOnly ? { ...EMPTY, event_type: 'Training' } : EMPTY); setEditingId(null); setShowModal(true); };
   const openEdit = (ev) => {
     setForm({
       title: ev.title, description: ev.description||'',
@@ -87,14 +87,15 @@ function ManageEvents() {
     finally { setLoading(false); }
   };
 
-  const filtered = events.filter(ev => {
+  const visibleEvents = trainingOnly ? events.filter(ev => ev.event_type === 'Training') : events;
+  const filtered = visibleEvents.filter(ev => {
     const q = search.toLowerCase();
     const ms = !q || ev.title?.toLowerCase().includes(q) || ev.venue?.toLowerCase().includes(q) || ev.organizer?.toLowerCase().includes(q);
     return ms && (!filterType||ev.event_type===filterType) && (!filterStatus||ev.status===filterStatus);
   });
 
   // Stats
-  const stats = STATUS_OPTS.map(s=>({ label:s, count:events.filter(e=>e.status===s).length, ...STATUS_COLORS[s] }));
+  const stats = STATUS_OPTS.map(s=>({ label:s, count:visibleEvents.filter(e=>e.status===s).length, ...STATUS_COLORS[s] }));
 
   return (
     <div style={{padding:'0 0 4rem',fontFamily:"'Inter',system-ui,sans-serif"}}>
@@ -104,13 +105,13 @@ function ManageEvents() {
       {/* Header */}
       <div style={{marginBottom:'1.25rem',display:'flex',justifyContent:'space-between',alignItems:'center',flexWrap:'wrap',gap:'10px'}}>
         <div>
-          <h2 style={{margin:0,fontSize:'1.1rem',fontWeight:'800',color:'#0f172a',letterSpacing:'-0.02em'}}>Manage Events</h2>
-          <p style={{margin:'2px 0 0',fontSize:'11px',color:'#64748b',fontWeight:'500'}}>{filtered.length} event{filtered.length!==1?'s':''} — all corporate events & meetings</p>
+          <h2 style={{margin:0,fontSize:'1.1rem',fontWeight:'800',color:'#0f172a',letterSpacing:'-0.02em'}}>{trainingOnly ? 'Training Schedule' : 'Manage Events'}</h2>
+          <p style={{margin:'2px 0 0',fontSize:'11px',color:'#64748b',fontWeight:'500'}}>{filtered.length} {trainingOnly ? 'training session' : 'event'}{filtered.length!==1?'s':''}{!trainingOnly && ' - all corporate events & meetings'}</p>
         </div>
         <button onClick={openAdd} style={G.btnPrimary}>
           <span style={{display:'flex',alignItems:'center',gap:'5px'}}>
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-            Add Event
+            {trainingOnly ? 'Add Training Session' : 'Add Event'}
           </span>
         </button>
       </div>
@@ -133,13 +134,13 @@ function ManageEvents() {
             <label style={G.label}>Search</label>
             <input type="text" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Title, venue, organizer..." style={G.input}/>
           </div>
-          <div>
+          {!trainingOnly && <div>
             <label style={G.label}>Event Type</label>
             <select value={filterType} onChange={e=>setFilterType(e.target.value)} style={G.input}>
               <option value="">All Types</option>
               {EVENT_TYPES.map(t=><option key={t}>{t}</option>)}
             </select>
-          </div>
+          </div>}
           <div>
             <label style={G.label}>Status</label>
             <select value={filterStatus} onChange={e=>setFilterStatus(e.target.value)} style={G.input}>
@@ -168,7 +169,7 @@ function ManageEvents() {
             </thead>
             <tbody>
               {filtered.length===0 ? (
-                <tr><td colSpan="7" style={{padding:'36px',textAlign:'center',color:'#94a3b8',fontSize:'12px'}}>No events found. Click "Add Event" to create one.</td></tr>
+                <tr><td colSpan="7" style={{padding:'36px',textAlign:'center',color:'#94a3b8',fontSize:'12px'}}>{trainingOnly ? 'No training sessions found.' : 'No events found. Click "Add Event" to create one.'}</td></tr>
               ) : filtered.map((ev,idx)=>{
                 const tc = TYPE_COLORS[ev.event_type]||TYPE_COLORS.General;
                 const sc = STATUS_COLORS[ev.status]||STATUS_COLORS.Upcoming;
@@ -199,10 +200,10 @@ function ManageEvents() {
                       <span style={{padding:'3px 9px',borderRadius:'20px',fontSize:'10px',fontWeight:'700',background:sc.bg,color:sc.text}}>{ev.status}</span>
                     </td>
                     <td style={{padding:'10px 12px'}}>
-                      <div style={{display:'flex',gap:'5px'}}>
+                      {(ev.event_type !== 'Training' || canManageTraining) && <div style={{display:'flex',gap:'5px'}}>
                         <button onClick={()=>openEdit(ev)} style={{padding:'4px 10px',background:'rgba(219,234,254,0.8)',color:'#1d4ed8',border:'none',borderRadius:'6px',fontSize:'10.5px',fontWeight:'700',cursor:'pointer'}}>Edit</button>
                         <button onClick={()=>setDelTarget(ev)} style={{padding:'4px 10px',background:'rgba(254,226,226,0.8)',color:'#b91c1c',border:'none',borderRadius:'6px',fontSize:'10.5px',fontWeight:'700',cursor:'pointer'}}>Del</button>
-                      </div>
+                      </div>}
                     </td>
                   </tr>
                 );
@@ -215,7 +216,7 @@ function ManageEvents() {
       {/* Add/Edit Modal */}
       {showModal && (
         <Modal onClose={()=>setShowModal(false)}>
-          <ModalHeader title={editingId?'Edit Event':'Add New Event'} onClose={()=>setShowModal(false)}/>
+          <ModalHeader title={`${editingId ? 'Edit' : 'Add'} ${trainingOnly ? 'Training Session' : 'Event'}`} onClose={()=>setShowModal(false)}/>
           <form onSubmit={handleSubmit} style={{padding:'18px 20px'}}>
             <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'12px'}}>
               <div style={{gridColumn:'1/-1'}}>
@@ -238,12 +239,12 @@ function ManageEvents() {
                 <label style={G.label}>Organizer</label>
                 <input type="text" value={form.organizer} onChange={e=>setForm({...form,organizer:e.target.value})} style={G.input} placeholder="HR Department"/>
               </div>
-              <div>
+              {!trainingOnly && <div>
                 <label style={G.label}>Event Type</label>
                 <select value={form.event_type} onChange={e=>setForm({...form,event_type:e.target.value})} style={G.input}>
-                  {EVENT_TYPES.map(t=><option key={t}>{t}</option>)}
+                  {EVENT_TYPES.filter(t => canManageTraining || t !== 'Training').map(t=><option key={t}>{t}</option>)}
                 </select>
-              </div>
+              </div>}
               {editingId&&(
                 <div>
                   <label style={G.label}>Status</label>

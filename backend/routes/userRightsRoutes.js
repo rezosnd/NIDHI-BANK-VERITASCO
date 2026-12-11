@@ -1,14 +1,16 @@
 const express = require('express');
 const router = express.Router();
 const pool = require('../config/db');
+const authorizeAdmin = require('../middleware/requireAdmin');
+const { getStaffMenus, isServiceCenterUser } = require('../middleware/staffMenuRights');
 
-// Helper middleware
-function authorizeAdmin(req, res, next) {
-  if (!req.user || req.user.role !== 'Admin') {
-    return res.status(403).json({ success: false, message: 'Access Denied: Admin privileges required' });
-  }
-  next();
-}
+router.get('/my-menu-rights', async (req, res, next) => {
+    try {
+        res.set('Cache-Control', 'no-store').json({ menus: await getStaffMenus(req.user) });
+    } catch (error) {
+        next(error);
+    }
+});
 
 // ==========================================
 // Designations API
@@ -24,7 +26,7 @@ router.get('/designations', async (req, res) => {
     }
 });
 
-router.post('/designations', async (req, res) => {
+router.post('/designations', authorizeAdmin, async (req, res) => {
     const { name, parent_id, status, no_of_employee } = req.body;
     if (!name) return res.status(400).json({ error: 'Designation name is required' });
     
@@ -43,7 +45,7 @@ router.post('/designations', async (req, res) => {
     }
 });
 
-router.put('/designations/:id', async (req, res) => {
+router.put('/designations/:id', authorizeAdmin, async (req, res) => {
     const { id } = req.params;
     const { name, parent_id, status, no_of_employee } = req.body;
     
@@ -70,7 +72,7 @@ router.put('/designations/:id', async (req, res) => {
     }
 });
 
-router.delete('/designations/:id', async (req, res) => {
+router.delete('/designations/:id', authorizeAdmin, async (req, res) => {
     const { id } = req.params;
     try {
         const oldResult = await pool.query('SELECT * FROM designations WHERE id = $1', [id]);
@@ -91,7 +93,7 @@ router.delete('/designations/:id', async (req, res) => {
 });
 
 // Designation Menu Rights API
-router.get('/designation-menu-rights/:designationId', async (req, res) => {
+router.get('/designation-menu-rights/:designationId', authorizeAdmin, async (req, res) => {
     try {
         const { designationId } = req.params;
         const result = await pool.query('SELECT menu_name FROM designation_menu_rights WHERE designation_id = $1', [designationId]);
@@ -102,7 +104,7 @@ router.get('/designation-menu-rights/:designationId', async (req, res) => {
     }
 });
 
-router.post('/designation-menu-rights/:designationId', async (req, res) => {
+router.post('/designation-menu-rights/:designationId', authorizeAdmin, async (req, res) => {
     const { designationId } = req.params;
     const { menus } = req.body; 
     
@@ -143,12 +145,12 @@ router.post('/designation-menu-rights/:designationId', async (req, res) => {
 // Service Center User Rights API
 // ============================================================
 
-router.get('/sc-users', async (req, res) => {
+router.get('/sc-users', authorizeAdmin, async (req, res) => {
     try {
         const { service_center_id } = req.query;
         let query = `SELECT u.id, u.username, u.contact_name, u.role, u.service_center_id, u.is_active
                      FROM users u
-                     WHERE u.role ILIKE '%service%center%' OR u.service_center_id IS NOT NULL`;
+                     WHERE u.role <> 'Admin' AND (u.role ILIKE '%service%center%' OR u.service_center_id IS NOT NULL)`;
         const params = [];
         if (service_center_id && service_center_id !== '0') {
             params.push(parseInt(service_center_id));
@@ -163,51 +165,15 @@ router.get('/sc-users', async (req, res) => {
     }
 });
 
-router.get('/sc-user-rights/:userId', async (req, res) => {
-    try {
-        const { userId } = req.params;
-        const { rows } = await pool.query(
-            `SELECT menu_name FROM sc_user_rights WHERE user_id = $1`,
-            [parseInt(userId)]
-        );
-        res.json(rows.map(r => r.menu_name));
-    } catch (err) {
-        console.error('Error fetching SC user rights:', err);
-        res.status(500).json({ error: 'Failed to fetch SC user rights' });
-    }
-});
-
-router.post('/sc-user-rights/:userId', async (req, res) => {
-    const { userId } = req.params;
-    const { menus } = req.body;
-    if (!Array.isArray(menus)) return res.status(400).json({ error: 'menus must be an array' });
-    try {
-        await pool.query('BEGIN');
-        await pool.query('DELETE FROM sc_user_rights WHERE user_id = $1', [parseInt(userId)]);
-        if (menus.length > 0) {
-            const placeholders = menus.map((_, i) => `($1, $${i + 2})`).join(', ');
-            await pool.query(
-                `INSERT INTO sc_user_rights (user_id, menu_name) VALUES ${placeholders}`,
-                [parseInt(userId), ...menus]
-            );
-        }
-        await pool.query('COMMIT');
-        res.json({ message: 'SC user rights updated successfully' });
-    } catch (err) {
-        await pool.query('ROLLBACK');
-        console.error('Error updating SC user rights:', err);
-        res.status(500).json({ error: 'Failed to update SC user rights' });
-    }
-});
-
 // ============================================================
 // Branch User Rights API
 // ============================================================
 
-router.get('/branch-users', async (req, res) => {
+router.get('/branch-users', authorizeAdmin, async (req, res) => {
     try {
         const { branch_id, designation_id } = req.query;
-        let query = `SELECT u.id, u.username, u.contact_name, u.role, u.branch_id, u.is_active FROM users u WHERE u.role != 'Admin'`;
+        let query = `SELECT u.id, u.username, u.contact_name, u.role, u.branch_id, u.is_active FROM users u
+                     WHERE u.role NOT ILIKE '%service%center%' AND u.role <> 'Admin' AND u.service_center_id IS NULL`;
         const params = [];
         if (branch_id && branch_id !== '0') {
             params.push(parseInt(branch_id));
@@ -226,41 +192,56 @@ router.get('/branch-users', async (req, res) => {
     }
 });
 
-router.get('/branch-user-rights/:userId', async (req, res) => {
-    try {
-        const { userId } = req.params;
-        const { rows } = await pool.query(
-            `SELECT menu_name FROM branch_user_rights WHERE user_id = $1`,
-            [parseInt(userId)]
-        );
-        res.json(rows.map(r => r.menu_name));
-    } catch (err) {
-        console.error('Error fetching branch user rights:', err);
-        res.status(500).json({ error: 'Failed to fetch user rights' });
-    }
-});
-
-router.post('/branch-user-rights/:userId', async (req, res) => {
-    const { userId } = req.params;
-    const { menus } = req.body;
-    if (!Array.isArray(menus)) return res.status(400).json({ error: 'menus must be an array' });
-    try {
-        await pool.query('BEGIN');
-        await pool.query('DELETE FROM branch_user_rights WHERE user_id = $1', [parseInt(userId)]);
-        if (menus.length > 0) {
-            const placeholders = menus.map((_, i) => `($1, $${i + 2})`).join(', ');
-            await pool.query(
-                `INSERT INTO branch_user_rights (user_id, menu_name) VALUES ${placeholders}`,
-                [parseInt(userId), ...menus]
-            );
+for (const [path, portal, table] of [
+    ['/branch-user-rights/:userId', 'branch', 'branch_user_rights'],
+    ['/sc-user-rights/:userId', 'service-center', 'sc_user_rights'],
+]) {
+    function validateUserId(req, res, next) {
+        if (!/^\d+$/.test(req.params.userId) || Number(req.params.userId) < 1 || Number(req.params.userId) > 2147483647) {
+            return res.status(400).json({ error: 'Select a valid user.' });
         }
-        await pool.query('COMMIT');
-        res.json({ message: 'User rights updated successfully' });
-    } catch (err) {
-        await pool.query('ROLLBACK');
-        console.error('Error updating branch user rights:', err);
-        res.status(500).json({ error: 'Failed to update user rights' });
+        next();
     }
-});
+
+    router.get(path, authorizeAdmin, validateUserId, async (req, res, next) => {
+        try {
+            const { rows } = await pool.query(`SELECT menu_name FROM ${table} WHERE user_id = $1 ORDER BY menu_name`, [req.params.userId]);
+            res.json(rows.map(row => row.menu_name));
+        } catch (error) {
+            next(error);
+        }
+    });
+
+    router.post(path, authorizeAdmin, validateUserId, async (req, res, next) => {
+        const { userId } = req.params;
+        const { menus } = req.body ?? {};
+        if (!Array.isArray(menus) || menus.length > 500 || menus.some(menu => typeof menu !== 'string' || !menu.trim() || menu.trim().length > 255)) {
+            return res.status(400).json({ error: 'Enter a valid list of menu names.' });
+        }
+        const uniqueMenus = [...new Set(menus.map(menu => menu.trim()))];
+        let client;
+        try {
+            client = await pool.connect();
+            await client.query('BEGIN');
+            const { rows: [target] } = await client.query('SELECT role, service_center_id FROM users WHERE id = $1 FOR UPDATE', [userId]);
+            if (!target || target.role === 'Admin' || isServiceCenterUser(target) !== (portal === 'service-center')) {
+                await client.query('ROLLBACK');
+                return res.status(404).json({ error: 'The user is unavailable in this portal.' });
+            }
+            await client.query(`DELETE FROM ${table} WHERE user_id = $1`, [userId]);
+            if (uniqueMenus.length) {
+                await client.query(`INSERT INTO ${table} (user_id, menu_name) SELECT $1, name FROM unnest($2::text[]) AS names(name)`, [userId, uniqueMenus]);
+            }
+            await client.query(`INSERT INTO staff_menu_configurations (user_id, portal) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [userId, portal]);
+            await client.query('COMMIT');
+            res.json({ message: 'User rights updated successfully' });
+        } catch (error) {
+            if (client) await client.query('ROLLBACK').catch(() => {});
+            next(error);
+        } finally {
+            client?.release();
+        }
+    });
+}
 
 module.exports = router;

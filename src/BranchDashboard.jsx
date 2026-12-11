@@ -1,9 +1,10 @@
 import { useState } from 'react';
 
-function BranchDashboard({ user, onNavigate }) {
+function BranchDashboard({ user, onNavigate, canOpen }) {
   const [memberId, setMemberId] = useState('');
   const [accountNo, setAccountNo] = useState('');
   const [searchAccountNo, setSearchAccountNo] = useState('');
+  const [memberSearchNotice, setMemberSearchNotice] = useState('');
 
   // SVG Icons
   const IconUserAdd = () => <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="8.5" cy="7" r="4"></circle><line x1="20" y1="8" x2="20" y2="14"></line><line x1="23" y1="11" x2="17" y2="11"></line></svg>;
@@ -24,7 +25,7 @@ function BranchDashboard({ user, onNavigate }) {
   const WatermarkLightning = () => <svg style={{ position: 'absolute', right: '-10px', bottom: '-10px', width: '150px', height: '150px', opacity: '0.02', pointerEvents: 'none' }} viewBox="0 0 24 24" fill="currentColor"><path d="M7 2v11h3v9l7-12h-4l4-8z"/></svg>;
 
   const ACCOUNT_OPENING = [
-    { title: 'Create Member Request', icon: <IconUserAdd /> },
+    { title: 'Create Member Request', icon: <IconUserAdd />, navigate: 'Customer Registration Request' },
     { title: 'Open SB Account', icon: <IconBook /> },
     { title: 'Open RD Account', icon: <IconFolder /> },
     { title: 'FD Account', icon: <IconFile /> },
@@ -66,11 +67,11 @@ function BranchDashboard({ user, onNavigate }) {
   ];
 
   const MISC = [
-    { title: 'Online Request', icon: <IconFile /> },
-    { title: 'Complaint / Help Request', icon: <IconFile /> },
-    { title: 'Feedback / Appreciation Report', icon: <IconFile /> },
+    { title: 'Online Request', icon: <IconFile />, navigate: 'Online Request' },
+    { title: 'Complaint / Help Request', icon: <IconFile />, navigate: 'Complaint / Help Request' },
+    { title: 'Feedback / Appreciation Report', icon: <IconFile />, navigate: 'Feedback / Appreciation Report' },
     { title: 'News(1)', icon: <IconFile />, navigate: 'View/Update News' },
-    { title: 'Communication', icon: <IconFile /> }
+    { title: 'Communication', icon: <IconFile />, navigate: 'Communication' }
   ];
 
   const ActionGrid = ({ title, headerIcon, items }) => (
@@ -89,7 +90,7 @@ function BranchDashboard({ user, onNavigate }) {
 
       {/* Grid */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(135px, 1fr))', gap: '1rem' }}>
-        {items.map(item => (
+        {items.filter(item => !item.navigate || canOpen(item.navigate)).map(item => (
           <div 
             key={item.title} 
             onClick={() => {
@@ -149,7 +150,14 @@ function BranchDashboard({ user, onNavigate }) {
             <div style={{ fontSize: '0.8rem', fontWeight: '800', color: '#1e293b', letterSpacing: '0.5px' }}>MEMBER SEARCH</div>
           </div>
           
-          <div style={{ position: 'relative', zIndex: 2 }}>
+          <form style={{ position: 'relative', zIndex: 2 }} onSubmit={(event) => {
+            event.preventDefault();
+            if (memberId.trim() && canOpen('View Customer Enrollment')) {
+              onNavigate('View Customer Enrollment', { memberSearch: memberId.trim() });
+            } else {
+              setMemberSearchNotice(memberId.trim() ? 'Member search is unavailable for your assigned menu rights.' : 'Enter a member ID or mobile number to search.');
+            }
+          }}>
             <div style={{ marginBottom: '1.25rem' }}>
               <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: '600', color: '#475569', marginBottom: '0.5rem' }}>Enter Member ID / Mobile No.</label>
               <input type="text" value={memberId} onChange={(e) => setMemberId(e.target.value)} placeholder="Enter Member ID / Mobile No." style={{ width: '100%', padding: '0.7rem 1rem', fontSize: '0.8rem', border: '1px solid rgba(255, 255, 255, 0.8)', outline: 'none', borderRadius: '12px', transition: 'all 0.3s ease', backgroundColor: 'rgba(255, 255, 255, 0.6)', backdropFilter: 'blur(10px)', color: '#0f172a' }} onFocus={(e) => {e.target.style.borderColor = '#3b82f6'; e.target.style.backgroundColor = 'rgba(255, 255, 255, 0.9)';}} onBlur={(e) => {e.target.style.borderColor = 'rgba(255, 255, 255, 0.8)'; e.target.style.backgroundColor = 'rgba(255, 255, 255, 0.6)';}} />
@@ -163,7 +171,8 @@ function BranchDashboard({ user, onNavigate }) {
             <button style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', background: 'linear-gradient(135deg, #2563eb, #1e40af)', color: 'white', border: 'none', padding: '0.65rem 1.5rem', cursor: 'pointer', fontWeight: '600', fontSize: '0.85rem', borderRadius: '12px', boxShadow: '0 8px 20px rgba(37, 99, 235, 0.2)', transition: 'all 0.3s ease' }} onMouseEnter={(e) => { e.currentTarget.style.background = 'linear-gradient(135deg, #3b82f6, #1e3a8a)'; e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = '0 12px 30px rgba(37, 99, 235, 0.4)'; }} onMouseLeave={(e) => { e.currentTarget.style.background = 'linear-gradient(135deg, #2563eb, #1e40af)'; e.currentTarget.style.transform = 'translateY(0)'; e.currentTarget.style.boxShadow = '0 8px 20px rgba(37, 99, 235, 0.2)'; }}>
               <IconSearch /> Search
             </button>
-          </div>
+            {memberSearchNotice && <p role="status" style={{ color: '#475569', fontSize: '0.8rem' }}>{memberSearchNotice}</p>}
+          </form>
         </div>
 
         {/* Right Col Search */}

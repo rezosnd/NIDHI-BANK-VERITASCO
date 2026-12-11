@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const pool = require('../config/db');
+const { getStaffMenus, isServiceCenterUser } = require('../middleware/staffMenuRights');
 
 function authorizeAdmin(req, res, next) {
   if (!req.user || req.user.role !== 'Admin') {
@@ -132,25 +133,47 @@ router.delete('/parameters/:id', authorizeAdmin, async (req, res) => {
 // Online Requests API
 // ==========================================
 
-router.get('/online-requests', async (req, res) => {
+async function authorizeOnlineRequests(req, res, next) {
+  if (req.user.role === 'Admin') return next();
+  if (isServiceCenterUser(req.user) || req.user.branch_id == null) {
+    return res.status(403).json({ error: 'Online requests are unavailable for your assigned office.' });
+  }
+  try {
+    const menus = await getStaffMenus(req.user);
+    if (menus && !menus.some(menu => menu.trim().toLowerCase() === 'online request')) {
+      return res.status(403).json({ error: 'Online requests are outside your assigned menu rights.' });
+    }
+    next();
+  } catch (error) {
+    next(error);
+  }
+}
+
+function onlineRequestBranchScope(parameter) {
+  return `EXISTS (
+    SELECT 1 FROM branches b WHERE b.id = ${parameter} AND b.name = online_requests.branch_name
+      AND NOT EXISTS (SELECT 1 FROM branches other WHERE other.id <> b.id AND other.name = b.name)
+  )`;
+}
+
+router.get('/online-requests', authorizeOnlineRequests, async (req, res) => {
   try {
     const { branchName, filterType, searchStr, planName, status, fromDate, toDate } = req.query;
     let query = "SELECT * FROM online_requests WHERE 1=1";
     let params = [];
     
-    if (branchName && branchName !== '0' && branchName !== 'ALL') {
+    if (req.user.role !== 'Admin') {
+      params.push(req.user.branch_id);
+      query += ` AND ${onlineRequestBranchScope('$1')}`;
+    } else if (branchName && branchName !== '0' && branchName !== 'ALL') {
       params.push(branchName);
       query += ` AND branch_name = $${params.length}`;
     }
     
-    if (filterType && filterType !== '0' && searchStr) {
+    const searchColumns = { '2': 'member_name', '3': 'contact_no', '4': 'email', '5': 'city', '10': 'reference_no' };
+    if (Object.hasOwn(searchColumns, filterType) && searchStr) {
       params.push(`%${searchStr}%`);
-      const len = params.length;
-      if (filterType === '2') query += ` AND member_name ILIKE $${len}`; // Name
-      if (filterType === '3') query += ` AND contact_no ILIKE $${len}`; // Mobile
-      if (filterType === '4') query += ` AND email ILIKE $${len}`; // Email
-      if (filterType === '5') query += ` AND city ILIKE $${len}`; // City
-      if (filterType === '10') query += ` AND reference_no ILIKE $${len}`; // Reference Id
+      query += ` AND ${searchColumns[filterType]} ILIKE $${params.length}`;
     }
     
     if (planName && planName !== '0' && planName !== 'All') {
@@ -183,16 +206,24 @@ router.get('/online-requests', async (req, res) => {
   }
 });
 
-router.put('/online-requests/:id/approve', async (req, res) => {
+router.put('/online-requests/:id/approve', authorizeOnlineRequests, async (req, res) => {
   try {
     const { id } = req.params;
-    const { approved_date, remark, status } = req.body;
-    
-    await pool.query(
-      "UPDATE online_requests SET status = $1, approved_date = $2, remark = $3 WHERE id = $4",
-      [status || 'Approved', approved_date, remark, id]
-    );
-    res.json({ success: true, message: `Request ${status || 'Approved'} successfully` });
+    const { approved_date, remark, status = 'Approved' } = req.body ?? {};
+    if (!/^\d+$/.test(id) || Number(id) < 1 || Number(id) > 2147483647 ||
+        typeof approved_date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(approved_date) ||
+        !['Approved', 'Rejected'].includes(status) || (remark != null && typeof remark !== 'string')) {
+      return res.status(400).json({ error: 'Enter a valid decision and date.' });
+    }
+    const params = [status, approved_date, remark ?? null, id];
+    let query = "UPDATE online_requests SET status = $1, approved_date = $2, remark = $3 WHERE id = $4 AND status = 'Pending'";
+    if (req.user.role !== 'Admin') {
+      params.push(req.user.branch_id);
+      query += ` AND ${onlineRequestBranchScope('$5')}`;
+    }
+    const { rowCount } = await pool.query(query, params);
+    if (!rowCount) return res.status(409).json({ error: 'This request is unavailable or has already been decided. Refresh the list.' });
+    res.json({ success: true, message: `Request ${status.toLowerCase()} successfully.` });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: err.message });

@@ -26,8 +26,13 @@ const settingsRoutes = require('./routes/settingsRoutes');
 const transactionRoutes = require('./routes/transactionRoutes');
 const parameterRoutes = require('./routes/parameterRoutes');
 const userRightsRoutes = require('./routes/userRightsRoutes');
-const kycRoutes = require('./routes/kycRoutes');
+const { router: kycRoutes, initKycReviews } = require('./routes/kycRoutes');
 const adminRoutes = require('./routes/adminRoutes');
+const { router: workspaceToolsRoutes, initWorkspaceTools } = require('./routes/workspaceToolsRoutes');
+const { initStaffMenuRights } = require('./middleware/staffMenuRights');
+const { router: accountingRoutes, initAccounting } = require('./routes/accountingRoutes');
+const { router: memberRegistrationRoutes, initMemberRegistration } = require('./routes/memberRegistrationRoutes');
+const { router: loanProductsRoutes, initLoanProducts } = require('./routes/loanProductsRoutes');
 
 // 🛡️ Apply Modular Security Middleware (Helmet, CORS, Rate Limits, Body Parser)
 setupSecurityMiddleware(app);
@@ -60,6 +65,10 @@ async function initDb() {
       password_hash VARCHAR(255),
       role VARCHAR(255)
     )`);
+    await initWorkspaceTools();
+    await initStaffMenuRights();
+    await initAccounting();
+    await initLoanProducts();
 
     try {
       await pool.query(`ALTER TABLE users ADD COLUMN branch_id INTEGER`);
@@ -108,6 +117,7 @@ async function initDb() {
       details TEXT,
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )`);
+    await initKycReviews();
 
     await pool.query(`CREATE TABLE IF NOT EXISTS branches (
       id SERIAL PRIMARY KEY,
@@ -479,6 +489,7 @@ async function initDb() {
       status VARCHAR(50) DEFAULT 'Pending',
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )`);
+    await initMemberRegistration();
 
     await pool.query(`CREATE TABLE IF NOT EXISTS share_applications (
       id SERIAL PRIMARY KEY,
@@ -618,6 +629,10 @@ app.use('/api', authenticateToken, adminRoutes);
 
 // POST /api/employees - extracted to routes/employeeRoutes.js
 app.use('/api/employees', authenticateToken, employeeRoutes);
+app.use('/api/workspace-tools', authenticateToken, workspaceToolsRoutes);
+app.use('/api/accounting', authenticateToken, accountingRoutes);
+app.use('/api/member-registrations', authenticateToken, memberRegistrationRoutes);
+app.use('/api/loan-products', authenticateToken, loanProductsRoutes);
 
 // Modular Master Routes
 app.use('/api/news', authenticateToken, newsRoutes);

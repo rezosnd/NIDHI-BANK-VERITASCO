@@ -70,7 +70,7 @@ export const SC_MENU_STRUCTURE = [
   },
   {
     group: 'TOOLS',
-    items: ['Broadcast', 'Communication', 'Notes', 'Manage Calendar', 'Manage Events']
+    items: ['Broadcast', 'Communication', 'Notes', 'Manage Calendar', 'Manage Events', 'View/Update News']
   }
 ];
 

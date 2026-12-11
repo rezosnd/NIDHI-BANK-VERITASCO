@@ -295,7 +295,7 @@ export const BRANCH_MENU_STRUCTURE = [
     group: 'TOOLS',
     items: [
       'Broadcast', 'ADD Standing Instruction', 'Communication',
-      'Notes', 'Manage Calendar', 'Manage Events'
+      'Notes', 'Manage Calendar', 'Manage Events', 'Manage Holidays', 'View/Update News'
     ]
   },
   {

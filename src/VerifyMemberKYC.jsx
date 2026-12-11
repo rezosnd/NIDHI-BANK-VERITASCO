@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { staffApi } from './staffApi';
 
 const inputStyle = {
   width: '100%', padding: '6px 12px', fontSize: '13px', height: '32px', 
@@ -7,17 +8,22 @@ const inputStyle = {
   WebkitBackdropFilter: 'blur(32px)', outline: 'none', transition: 'border-color 0.15s ease'
 };
 
-function VerifyMemberKYC() {
+function VerifyMemberKYC({ initialMemberId = '' }) {
   const [formData, setFormData] = useState({
-    memberId: '',
+    memberId: initialMemberId,
     documentId: '0'
   });
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState(null);
+  const [reference, setReference] = useState('');
+  const [confirmed, setConfirmed] = useState(false);
+  const [reviewError, setReviewError] = useState('');
 
   const handleChange = (e) => {
     const { name, value } = e.target;
     setFormData(prev => ({ ...prev, [name]: value }));
+    setResult(null);
+    setReviewError('');
   };
 
   const handleSearch = async (e) => {
@@ -33,23 +39,36 @@ function VerifyMemberKYC() {
 
     setLoading(true);
     setResult(null);
+    setReference('');
+    setConfirmed(false);
+    setReviewError('');
 
     try {
-      const token = localStorage.getItem('authToken');
-      const response = await fetch(`/api/kyc/verify/${encodeURIComponent(formData.memberId)}?documentId=${formData.documentId}`, {
-        method: 'GET',
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
-      });
-      const data = await response.json();
+      const data = await staffApi(`kyc/verify/${encodeURIComponent(formData.memberId.trim())}?documentId=${formData.documentId}`);
       setResult(data);
-    } catch (err) {
-      setResult({ success: false, message: 'Failed to connect to backend server.' });
+    } catch (error) {
+      setResult({ success: false, message: error.message });
     } finally {
       setLoading(false);
     }
   };
+
+  async function recordReview(event) {
+    event.preventDefault();
+    if (!result?.member_id || !confirmed || !reference.trim()) return;
+    setLoading(true);
+    setReviewError('');
+    try {
+      const review = await staffApi(`kyc/verify/${encodeURIComponent(result.member_id)}`, {
+        method: 'PUT', body: { document_id: result.document_id, evidence_reference: reference, reviewed: confirmed },
+      });
+      setResult(current => ({ ...current, ...review }));
+    } catch (error) {
+      setReviewError(error.message);
+    } finally {
+      setLoading(false);
+    }
+  }
 
   return (
     <div style={{ padding: '0 0 4rem 0', maxWidth: '100%' }}>
@@ -102,6 +121,7 @@ function VerifyMemberKYC() {
             <input 
               type="text" 
               name="memberId" 
+              disabled={loading}
               value={formData.memberId} 
               onChange={handleChange} 
               style={inputStyle} 
@@ -115,6 +135,7 @@ function VerifyMemberKYC() {
             </div>
             <select 
               name="documentId" 
+              disabled={loading}
               value={formData.documentId} 
               onChange={handleChange} 
               style={inputStyle}
@@ -154,21 +175,28 @@ function VerifyMemberKYC() {
         {result && result.success && (
           <div style={{ marginTop: '24px', padding: '16px', backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '6px' }}>
             <h3 style={{ margin: '0 0 16px 0', fontSize: '14px', color: '#0f172a', borderBottom: '1px solid #cbd5e1', paddingBottom: '8px' }}>
-              Verified Member Details
+              Member Document Review
             </h3>
             <div style={{ display: 'grid', gridTemplateColumns: '150px 1fr', rowGap: '12px' }}>
               <div style={{ fontSize: '12px', fontWeight: '700', color: '#64748b' }}>Member ID:</div>
-              <div style={{ fontSize: '13px', fontWeight: '600', color: '#334155' }}>{formData.memberId}</div>
+              <div style={{ fontSize: '13px', fontWeight: '600', color: '#334155' }}>{result.member_id}</div>
               
               <div style={{ fontSize: '12px', fontWeight: '700', color: '#64748b' }}>Member Name:</div>
               <div style={{ fontSize: '13px', fontWeight: '600', color: '#334155' }}>{result.memberName}</div>
               
-              <div style={{ fontSize: '12px', fontWeight: '700', color: '#64748b' }}>Document Verified:</div>
-              <div style={{ fontSize: '13px', fontWeight: '600', color: '#166534', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"><polyline points="20 6 9 17 4 12"></polyline></svg>
-                Yes, record matches system database
+              <div style={{ fontSize: '12px', fontWeight: '700', color: '#64748b' }}>Review status:</div>
+              <div style={{ fontSize: '13px', fontWeight: '600', color: '#334155' }}>
+                {result.verified ? `Review recorded on ${new Date(result.reviewed_at).toLocaleDateString('en-IN')}` : 'Pending review'}
               </div>
             </div>
+            {!result.verified && <form onSubmit={recordReview} className="action-row" style={{ flexWrap: 'wrap', alignItems: 'end' }}>
+              <label className="field-group"><span>Internal evidence reference</span>
+                <input required maxLength={120} value={reference} disabled={loading} onChange={event => setReference(event.target.value)} />
+              </label>
+              <label><input type="checkbox" required checked={confirmed} disabled={loading} onChange={event => setConfirmed(event.target.checked)} /> I reviewed the identity document.</label>
+              <button className="primary-button" disabled={loading}>Record review</button>
+              {reviewError && <p role="alert">{reviewError}</p>}
+            </form>}
           </div>
         )}
 

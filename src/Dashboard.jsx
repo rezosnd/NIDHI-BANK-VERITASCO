@@ -58,9 +58,17 @@ import DesignationMenuRights from './DesignationMenuRights';
 import BranchUserRights from './BranchUserRights';
 import ServiceCenterUserRights from './ServiceCenterUserRights';
 import CreateEmployee from './CreateEmployee';
+import EmployeeDirectory from './EmployeeDirectory';
+import StaffTools from './StaffTools';
+import Accounting from './Accounting';
+import MemberRegistration from './MemberRegistration';
+import LoanProducts from './LoanProducts';
+import { staffApi } from './staffApi';
 import { DotLottieReact } from '@lottiefiles/dotlottie-react';
 import './FandomLogin.css';
 
+const accountingViews = ['Create Ledger', 'View Ledger', 'Journal Voucher', 'Day Book', 'General Ledger', 'Trial Balance', 'Profit and Loss A/C', 'Balance Sheet'];
+const loanProductViews = ['Create Loan SubProduct', 'View Loan Product'];
 const TOP_NAV = [
   { name: 'BANKING MASTER', color: '#1d4ed8', icon: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><line x1="3" y1="9" x2="21" y2="9"></line><line x1="9" y1="21" x2="9" y2="9"></line></svg>, subItems: ['Relationship', 'Share Parameter', 'Fee Parameter', 'SB Accounts Parameters', 'SB / OD Account Type', 'Plan Parameters', 'Add Prematurity Slabs', 'Approvals Limit Parameters', 'Service Deduction', 'Deposit TDS Parameter', 'Add Service Charge', 'OD Account Parameters', 'Late Fee Parameter', 'Holiday List', 'Create Financial Year', 'View/Update Financial Year', 'Lock Setting'] },
   { name: 'HR MODULE', color: '#047857', icon: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>, subItems: ['Designation Master', 'Manage Designation', 'Designation Menu Rights', 'Designation Tree View', 'Branch User Rights', 'Service Center User Rights', 'Training Menu', 'Create Employee', 'View/Manage Employee', 'Salary Master', 'Employee Attendance Daily', 'Create Monthly Attendance', 'Create Salary', 'Make Payment Salary', 'View Monthly Attendance', 'View Paid Salary', 'Salary Summary Report', 'View Staff User'] },
@@ -131,7 +139,8 @@ const DASHBOARD_PANELS = [
       'Feedback / Appreciation Report', 'Assign Request To Branch', 
       'Share Transfer Request', 'Debit Request Service Center', 
       'View Share Application/Request', 'Member Request Enquiry', 
-      'Pending Upload Document For Approval', 'Verify Member Kyc'
+      'Pending Upload Document For Approval', 'Verify Member Kyc',
+      'Customer Registration Request', 'View Registration Request', 'View Customer Enrollment'
     ]
   },
   {
@@ -153,12 +162,29 @@ const SERVICE_CENTER_TOP_NAV = [
   { name: 'TOOLS', color: '#6d28d9', icon: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>, subItems: ['Broadcast', 'Communication', 'Notes', 'Manage Calendar', 'Manage Events'] }
 ];
 
+const menuKey = (value) => value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const permissionKey = (value) => menuKey(value)
+  .replace('recounciliation', 'reconciliation')
+  .replace(/^customer-complaint-help-report$/, 'complaint-help-request');
+const sharedStaffViews = ['View/Update News', 'View Member Request'];
+const registrationViews = ['Customer Registration Request', 'View Registration Request', 'View Customer Enrollment'];
+const branchReportViews = ['View Share Application/Request', 'Online Request', 'Complaint / Help Request', 'Feedback / Appreciation Report'];
+const allViewNames = new Map([
+  ...[...TOP_NAV, ...BRANCH_TOP_NAV, ...SERVICE_CENTER_TOP_NAV].flatMap(item => item.subItems ?? [item.name]),
+  ...DASHBOARD_PANELS.flatMap(panel => panel.items),
+  ...accountingViews,
+  ...loanProductViews,
+  ...sharedStaffViews,
+  ...branchReportViews,
+].map(name => [menuKey(name), name]));
+
 function Dashboard({ user, onLogout }) {
   const navigate = useNavigate();
   const location = useLocation();
+  const viewPath = location.pathname.split('/').pop();
   const activeView = location.pathname === '/dashboard' || location.pathname === '/' 
     ? 'Dashboard' 
-    : (location.state?.viewName || decodeURIComponent(location.pathname.split('/').pop().replace(/-/g, ' ')));
+    : (location.state?.viewName || allViewNames.get(menuKey(viewPath)) || viewPath.replace(/-/g, ' '));
 
   const [isModuleLoading, setIsModuleLoading] = useState(false);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
@@ -191,15 +217,64 @@ function Dashboard({ user, onLogout }) {
   }, []);
   const [currentTime, setCurrentTime] = useState(new Date());
   const [globalSettings, setGlobalSettings] = useState(null);
+  const [menuRights, setMenuRights] = useState({ menus: [], status: 'loading' });
+  const isAdmin = user?.role === 'Admin';
+  const isServiceCenterUser = !isAdmin && (user?.service_center_id != null || /service.*center/i.test(user?.role ?? ''));
+  const isBranchUser = !isAdmin && !isServiceCenterUser;
 
-  const handleNavigate = (viewName) => {
+  useEffect(() => {
+    if (isAdmin) return;
+    let controller;
+    const loadMenuRights = () => {
+      controller?.abort();
+      controller = new AbortController();
+      const { signal } = controller;
+      staffApi('my-menu-rights', { signal })
+        .then(({ menus }) => {
+          if (!signal.aborted) setMenuRights({ menus, status: 'ready' });
+        })
+        .catch(() => {
+          if (!signal.aborted) setMenuRights({ menus: [], status: 'error' });
+        });
+    };
+    loadMenuRights();
+    window.addEventListener('focus', loadMenuRights);
+    return () => {
+      controller?.abort();
+      window.removeEventListener('focus', loadMenuRights);
+    };
+  }, [isAdmin, user?.id]);
+
+  const baseNav = isAdmin ? TOP_NAV.map(item => {
+    if (item.name === 'ACCOUNTING') return { ...item, subItems: accountingViews };
+    if (item.name === 'LOAN') return { ...item, subItems: loanProductViews };
+    return item;
+  }) : (isServiceCenterUser ? SERVICE_CENTER_TOP_NAV : BRANCH_TOP_NAV).map(item => {
+    if (item.name === 'CUSTOMER ENROLLMENT') return { ...item, subItems: [...registrationViews, 'View Member Request'] };
+    if (isBranchUser && item.name === 'REPORT') return { ...item, subItems: [...item.subItems, 'View Share Application/Request'] };
+    return item;
+  });
+  const staffViews = new Set([
+    ...baseNav.flatMap(item => item.subItems ?? [item.name]).filter(name => !isServiceCenterUser || name !== 'Online Request'),
+    ...sharedStaffViews,
+    ...(isBranchUser ? branchReportViews : []),
+  ].map(menuKey));
+  const allowedMenus = menuRights.menus && new Set(menuRights.menus.map(permissionKey));
+  const canOpen = (name) => {
+    if (isAdmin || name === 'Dashboard') return true;
+    if (menuRights.status !== 'ready' || !staffViews.has(menuKey(name))) return false;
+    return !allowedMenus || allowedMenus.has(permissionKey(name));
+  };
+
+  const handleNavigate = (viewName, options) => {
+    if (!canOpen(viewName)) return;
     setIsSidebarOpen(false);
     
     if (viewName === 'Dashboard') {
       navigate('/dashboard');
     } else {
-      const slug = viewName.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-      navigate(`/module/${slug}`, { state: { viewName } });
+      const slug = menuKey(viewName);
+      navigate(`/module/${slug}`, { state: { viewName, ...options } });
     }
   };
 
@@ -226,34 +301,11 @@ function Dashboard({ user, onLogout }) {
     return () => clearInterval(timer);
   }, []);
 
-  const isAdmin = user?.role === 'Admin';
-  const isServiceCenterUser = user?.role?.includes('Service Center') || user?.service_center_id != null;
-  const isBranchUser = !isAdmin && !isServiceCenterUser;
-
-  const filteredNav = TOP_NAV.filter(item => {
-    if (isBranchUser) {
-      return !['HR MODULE', 'BANKING MASTER', 'MODIFICATION'].includes(item.name);
-    }
-    return true;
+  const visibleNav = baseNav.flatMap(item => {
+    if (!item.subItems) return canOpen(item.name) ? [item] : [];
+    const subItems = item.subItems.filter(canOpen);
+    return subItems.length ? [{ ...item, subItems }] : [];
   });
-
-  const filteredPanels = DASHBOARD_PANELS.filter(panel => {
-    if (isBranchUser) {
-      return !['COMPANY', 'MANAGE MASTER', 'MANAGE BRANCH'].includes(panel.title);
-    }
-    return true;
-  });
-
-  const getTopNav = () => {
-    if (isServiceCenterUser) return SERVICE_CENTER_TOP_NAV;
-    if (isBranchUser) return BRANCH_TOP_NAV;
-    return filteredNav;
-  };
-
-  const getPanels = () => {
-    if (isBranchUser) return filteredPanels;
-    return DASHBOARD_PANELS;
-  };
 
   return (
     <>
@@ -365,7 +417,7 @@ function Dashboard({ user, onLogout }) {
           </div>
           <span>Dashboard</span>
         </div>
-        {getTopNav().map(item => {
+        {visibleNav.map(item => {
           const isActive = activeView === item.name || (item.subItems && item.subItems.includes(activeView));
           return (
             <div 
@@ -438,12 +490,15 @@ function Dashboard({ user, onLogout }) {
           {activeView === 'Dashboard' ? (
             (isBranchUser || isServiceCenterUser) ? (
               <div style={{ flex: 1, display: 'flex', flexDirection: 'column', backgroundColor: 'transparent' }}>
-                <BranchDashboard user={user} onNavigate={handleNavigate} />
+                <>
+                  {menuRights.status === 'error' && <p role="alert">Menu rights could not be loaded. Refresh to retry.</p>}
+                  <BranchDashboard user={user} onNavigate={handleNavigate} canOpen={canOpen} />
+                </>
               </div>
             ) : (
             <div className="dashboard-grid-container" style={{ backgroundColor: 'transparent' }}>
             <div className="panels-grid">
-              {getPanels().map(panel => {
+              {DASHBOARD_PANELS.map(panel => {
                 return (
                   <div key={panel.title} className="dashboard-panel" style={{ borderTopColor: panel.color }}>
                     <div className="panel-header" style={{ cursor: 'default', background: `linear-gradient(to right, ${panel.color}15, transparent)` }}>
@@ -489,7 +544,11 @@ function Dashboard({ user, onLogout }) {
                   <h2 style={{margin: 0, color: '#111827'}}>{activeView}</h2>
                   <button onClick={() => handleNavigate('Dashboard')} className="back-button">Back</button>
                </div>
-               {isModuleLoading ? (
+               {!isAdmin && menuRights.status !== 'ready' ? (
+                 <p role="status">{menuRights.status === 'error' ? 'Menu rights could not be loaded. Return to the dashboard and refresh.' : 'Loading your menu rights…'}</p>
+               ) : !canOpen(activeView) ? (
+                 <p role="alert">This module is outside your assigned menu rights.</p>
+               ) : isModuleLoading ? (
                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', flex: 1, height: '100%', minHeight: '50vh' }}>
                    <div style={{ filter: 'drop-shadow(0 15px 25px rgba(37, 99, 235, 0.2))' }}>
                      <DotLottieReact
@@ -521,12 +580,13 @@ function Dashboard({ user, onLogout }) {
                    (activeView === 'Customer Feedback Report' || activeView === 'Feedback / Appreciation Report') ? <CustomerFeedback /> :
                    activeView === 'Create Financial Year' ? <CreateFinancialYear /> :
                    activeView === 'View/Update Financial Year' ? <ViewUpdateFinancialYear /> :
-                   (activeView === 'Verify Member Kyc' || activeView?.toLowerCase() === 'verify member kyc') ? <VerifyMemberKYC /> :
-                   (activeView === 'Pending Upload Document For Approval' || activeView?.toLowerCase() === 'pending upload document for approval') ? <PendingUploadDocument /> :
-                   (activeView === 'Member Request Enquiry' || activeView?.toLowerCase() === 'member request enquiry') ? <MemberRequestEnquiry /> :
+                   (activeView === 'Verify Member Kyc' || activeView?.toLowerCase() === 'verify member kyc') ? <VerifyMemberKYC initialMemberId={location.state?.memberSearch} /> :
+                   (activeView === 'Pending Upload Document For Approval' || activeView?.toLowerCase() === 'pending upload document for approval') ? <PendingUploadDocument onNavigate={handleNavigate} /> :
+                   (activeView === 'Member Request Enquiry' || activeView === 'View Member Request' || activeView?.toLowerCase() === 'member request enquiry') ? <MemberRequestEnquiry /> :
                    (activeView === 'View Share Application/Request' || activeView?.toLowerCase() === 'view share application/request') ? <ViewShareApplication /> :
                    (activeView === 'Manage Calendar' || activeView?.toLowerCase() === 'manage calendar' || activeView?.toLowerCase() === 'manage-calendar') ? <ManageCalendar onNavigate={handleNavigate} /> :
-                   (activeView === 'Manage Events' || activeView?.toLowerCase() === 'manage events' || activeView?.toLowerCase() === 'manage-events') ? <ManageEvents onNavigate={handleNavigate} /> :
+                   (activeView === 'Manage Events' || activeView?.toLowerCase() === 'manage events' || activeView?.toLowerCase() === 'manage-events') ? <ManageEvents canManageTraining={isAdmin} /> :
+                   isAdmin && activeView === 'Training Menu' ? <ManageEvents key="training" trainingOnly canManageTraining /> :
                    (activeView === 'Manage Holidays' || activeView?.toLowerCase() === 'manage holidays' || activeView?.toLowerCase() === 'manage-holidays' || activeView === 'Holiday List' || activeView?.toLowerCase() === 'holiday list' || activeView?.toLowerCase() === 'holiday-list') ? <ManageHolidays onNavigate={handleNavigate} /> :
                    (activeView === 'Relationship' || activeView?.toLowerCase() === 'relationship') ? <ManageRelationship onNavigate={handleNavigate} /> :
                    (activeView === 'Share Parameter' || activeView?.toLowerCase() === 'share parameter' || activeView?.toLowerCase() === 'share-parameter') ? <ShareParameters onNavigate={handleNavigate} /> :
@@ -548,6 +608,11 @@ function Dashboard({ user, onLogout }) {
                    activeView === 'Branch User Rights' ? <BranchUserRights /> :
                    (activeView === 'Service Center User Rights' || activeView?.toLowerCase() === 'service center user rights') ? <ServiceCenterUserRights /> :
                    activeView === 'Create Employee' ? <CreateEmployee /> :
+                   isAdmin && ['View/Manage Employee', 'View Staff User'].includes(activeView) ? <EmployeeDirectory key={activeView} readOnly={activeView === 'View Staff User'} /> :
+                   isAdmin && accountingViews.includes(activeView) ? <Accounting key={activeView} view={activeView} onNavigate={handleNavigate} /> :
+                   isAdmin && loanProductViews.includes(activeView) ? <LoanProducts key={activeView} create={activeView === 'Create Loan SubProduct'} onNavigate={handleNavigate} /> :
+                   registrationViews.includes(activeView) ? <MemberRegistration key={location.key} isAdmin={isAdmin} view={activeView} initialSearch={location.state?.memberSearch} /> :
+                   ['Communication', 'Notes', 'Broadcast'].includes(activeView) ? <StaffTools key={activeView} kind={activeView.toLowerCase()} role={user?.role} /> :
                    activeView === 'Lock Setting' ? <LockSetting /> :
                    activeView === 'EOD/BOD' ? <EodBod /> :
                    activeView === 'View Login Details' ? <ViewLoginDetails /> :
